@@ -108,6 +108,15 @@ describe("guard regressions", () => {
     expect(looksSecret("the reporting-conversions@example-project-494908 service account")).toBe(false);
   });
 
+  test("a long environment variable name is words, not a random token", () => {
+    for (const name of ["FBH_LIVE_BITWARDEN_SECRET_SHA256", "FBH_LIVE_ONEPASSWORD_PASSWORD_SHA256"]) {
+      expect(looksSecret(name)).toBe(false);
+    }
+    // A value pasted into one word of a name is still caught there.
+    const pasted = "STRIPE_" + "Q7W3E9R2T5Y8U1I4O6P0A2S5D8F1G4H7";
+    expect(looksSecret(pasted)).toBe(true);
+  });
+
   test("rejects long letters-only random tokens but not long identifiers", () => {
     expect(looksSecret(["qWeRtYuIoPaSdFgHjK", "lZxCvBnMqWeRtYuIoPaSdF"].join(""))).toBe(true);
     expect(looksSecret("ExampleProviderSecretKeyProduction PAYMENTS_API_KEY_PRODUCTION")).toBe(false);

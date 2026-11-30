@@ -51,6 +51,7 @@ const fields = new Set([
 /** GitHub logins ignore case, so requiring lowercase also rules out mixed-case tokens pasted by mistake. */
 const handle = /^[a-z0-9](?:[a-z0-9-]{0,38})$/;
 const slug = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const screamingSnake = /^[A-Z][A-Z0-9]*(?:_[A-Z][A-Z0-9]*)+$/;
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
@@ -80,6 +81,10 @@ function entropy(text: string): number {
  * random 40-character tokens sit above 4.6 even when they are letters only.
  */
 function randomLooking(token: string): boolean {
+  // A SCREAMING_SNAKE name (an environment variable such as `FBH_LIVE_BITWARDEN_SECRET_SHA256`) is words joined by
+  // underscores: its joined entropy says nothing about secrecy, so judge it word by word. A value pasted into one
+  // word is still long and random there.
+  if (screamingSnake.test(token)) return token.split("_").some(randomLooking);
   if (token.length < 24) return false;
   const bits = entropy(token);
   const letters = /[A-Za-z]/.test(token);
