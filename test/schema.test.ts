@@ -120,6 +120,10 @@ describe("guard regressions", () => {
     expect(looksSecret(["A1B2C3D4E5F6G7H8I9J0K1L2", "M3N4O5P6Q7R8S9T0U1V2W3X4"].join("_"))).toBe(true);
     expect(looksSecret("A1B2C3D4_E5F6A7B8_C9D0E1F2_A3B4C5D6")).toBe(true);
     expect(looksSecret("EXAMPLE_LIVE_2FA_VAULT_SECRET_SHA256")).toBe(false);
+    // Names where exactly half the words mix letters and digits are still names; a short-word value after a name is not.
+    expect(looksSecret("NODE18_NPM9_RUNTIME_CONFIGURATION")).toBe(false);
+    expect(looksSecret("PROVIDER_OAUTH2_ACCESS_TOKEN_SHA256_V2")).toBe(false);
+    expect(looksSecret("VAULT_SECRET_" + "F20432782E5752DBFF6DAFB2")).toBe(true);
   });
 
   test("rejects long letters-only random tokens but not long identifiers", () => {

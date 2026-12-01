@@ -85,12 +85,17 @@ function randomLooking(token: string): boolean {
   // underscores, so the underscores say nothing about secrecy: judge each word, then the letters and digits together
   // against the random bound. Names measure near 4.0 bits there and random text above 4.6, so a value pasted into one
   // word, or split across several, is still caught.
-  // Words that mix letters and digits (`SHA256`, `2FA`) are rare in a name, so a token made mostly of them is a
-  // credential cut into groups and takes the ordinary bounds below.
+  // Words that mix letters and digits (`SHA256`, `NODE18`) are a minority in a name, while random groups almost all
+  // mix them, so a token with a mixed majority is a credential cut into groups and takes the ordinary bounds below.
+  // No name has a word of 24 or more characters that mixes them, so such a word is a pasted value.
   const words = token.split("_");
-  const mixed = words.filter((word) => /[A-Za-z]/.test(word) && /\d/.test(word)).length;
-  if (screamingSnake.test(token) && mixed * 2 < words.length)
-    return words.some(randomLooking) || (token.length >= 32 && entropy(token.replaceAll("_", "")) > 4.3);
+  const isMixed = (word: string) => /[A-Za-z]/.test(word) && /\d/.test(word);
+  const mixed = words.filter(isMixed).length;
+  if (screamingSnake.test(token) && mixed * 2 <= words.length)
+    return (
+      words.some((word) => randomLooking(word) || (word.length >= 24 && isMixed(word))) ||
+      (token.length >= 32 && entropy(token.replaceAll("_", "")) > 4.3)
+    );
   if (token.length < 24) return false;
   const bits = entropy(token);
   const letters = /[A-Za-z]/.test(token);
