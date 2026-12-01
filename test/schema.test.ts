@@ -109,16 +109,17 @@ describe("guard regressions", () => {
   });
 
   test("a long environment variable name is words, not a random token", () => {
-    for (const name of ["FBH_LIVE_BITWARDEN_SECRET_SHA256", "FBH_LIVE_ONEPASSWORD_PASSWORD_SHA256"]) {
+    for (const name of ["EXAMPLE_LIVE_VAULT_SECRET_SHA256", "EXAMPLE_LIVE_PROVIDER_PASSWORD_SHA256"]) {
       expect(looksSecret(name)).toBe(false);
     }
     // A value pasted into one word of a name is still caught there.
-    const pasted = "STRIPE_" + "Q7W3E9R2T5Y8U1I4O6P0A2S5D8F1G4H7";
+    const pasted = "EXAMPLE_" + "Q7W3E9R2T5Y8U1I4O6P0A2S5D8F1G4H7";
     expect(looksSecret(pasted)).toBe(true);
     // So is one split across words by underscores, and a name with a word that starts with a digit is still a name.
     expect(looksSecret(["Q7W3", "E9R2", "T5Y8", "U1I4", "O6P0", "A2S5", "D8F1", "G4H7"].join("_"))).toBe(true);
     expect(looksSecret(["A1B2C3D4E5F6G7H8I9J0K1L2", "M3N4O5P6Q7R8S9T0U1V2W3X4"].join("_"))).toBe(true);
-    expect(looksSecret("FBH_LIVE_2FA_BITWARDEN_SECRET_SHA256")).toBe(false);
+    expect(looksSecret("A1B2C3D4_E5F6A7B8_C9D0E1F2_A3B4C5D6")).toBe(true);
+    expect(looksSecret("EXAMPLE_LIVE_2FA_VAULT_SECRET_SHA256")).toBe(false);
   });
 
   test("rejects long letters-only random tokens but not long identifiers", () => {

@@ -81,12 +81,16 @@ function entropy(text: string): number {
  * random 40-character tokens sit above 4.6 even when they are letters only.
  */
 function randomLooking(token: string): boolean {
-  // A SCREAMING_SNAKE name (an environment variable such as `FBH_LIVE_BITWARDEN_SECRET_SHA256`) is words joined by
+  // A SCREAMING_SNAKE name (an environment variable such as `EXAMPLE_LIVE_VAULT_SECRET_SHA256`) is words joined by
   // underscores, so the underscores say nothing about secrecy: judge each word, then the letters and digits together
   // against the random bound. Names measure near 4.0 bits there and random text above 4.6, so a value pasted into one
   // word, or split across several, is still caught.
-  if (screamingSnake.test(token))
-    return token.split("_").some(randomLooking) || (token.length >= 32 && entropy(token.replaceAll("_", "")) > 4.3);
+  // Words that mix letters and digits (`SHA256`, `2FA`) are rare in a name, so a token made mostly of them is a
+  // credential cut into groups and takes the ordinary bounds below.
+  const words = token.split("_");
+  const mixed = words.filter((word) => /[A-Za-z]/.test(word) && /\d/.test(word)).length;
+  if (screamingSnake.test(token) && mixed * 2 < words.length)
+    return words.some(randomLooking) || (token.length >= 32 && entropy(token.replaceAll("_", "")) > 4.3);
   if (token.length < 24) return false;
   const bits = entropy(token);
   const letters = /[A-Za-z]/.test(token);

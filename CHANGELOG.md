@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased]
 
 - **A long environment variable name in `ignore` no longer rejects the whole file.** The credential guard judged a name
-  such as `FBH_LIVE_BITWARDEN_SECRET_SHA256` as one random token and lost every finding. It now reads a
+  such as `EXAMPLE_LIVE_VAULT_SECRET_SHA256` as one random token and lost every finding. It now reads a
   SCREAMING_SNAKE name word by word, so a value pasted into one word is still rejected.
 
 ## [0.6.0] - 2026-11-18
