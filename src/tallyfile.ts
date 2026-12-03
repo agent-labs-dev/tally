@@ -242,18 +242,20 @@ function editKeys(text: string, shapes: Record<string, unknown>[]): string {
   const lineStart = (offset: number) => text.lastIndexOf("\n", offset - 1) + 1;
 
   const edits: { start: number; end: number; text: string }[] = [];
+  const appended: string[] = [];
   const last = list.items.at(-1) as YAMLMap;
   const column = (last.range?.[0] ?? 0) - lineStart(last.range?.[0] ?? 0);
   for (const shape of shapes) {
     const node = written.get(shape.id);
     if (!node) {
-      const end = last.range?.[1] ?? text.length;
-      edits.push({ start: end, end, text: `\n${" ".repeat(column - 2)}- ${render(shape, column)}` });
+      appended.push(`\n${" ".repeat(column - 2)}- ${render(shape, column)}`);
     } else if (!Bun.deepEquals(node.toJSON(), shape)) {
       const [start, end] = node.range ?? [0, 0];
       edits.push({ start, end, text: render(shape, start - lineStart(start)) });
     }
   }
+  const end = last.range?.[1] ?? text.length;
+  if (appended.length > 0) edits.push({ start: end, end, text: appended.join("") });
   // A later edit first, so an earlier one never moves it.
   return edits
     .sort((x, y) => y.start - x.start)

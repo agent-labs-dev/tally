@@ -225,10 +225,15 @@ describe("writeTallyFile", () => {
     expect(after.startsWith(text.split("  - note: second")[0] ?? "")).toBe(true);
     expect(after).toContain("pass: example/second");
     expect(after).toContain("  # hand-written order");
-    await writeTallyFile(path, loaded.config, [...loaded.entries, entry({ id: "third-key" })]);
+    writeFileSync(path, `${after}sources: []\n`);
+    await writeTallyFile(path, loaded.config, [
+      ...loaded.entries,
+      entry({ id: "third-key" }),
+      entry({ id: "fourth-key" }),
+    ]);
     const added = await loadTallyFile(path);
     expect(added.errors).toEqual([]);
-    expect(added.entries.map((item) => item.id)).toEqual(["first-key", "second-key", "third-key"]);
+    expect(added.entries.map((item) => item.id)).toEqual(["first-key", "second-key", "third-key", "fourth-key"]);
     expect((await Bun.file(path).text()).startsWith(after)).toBe(true);
     expect((await loadTallyFile(path)).entries[1]?.locations).toEqual([
       { kind: "gcp", ref: "example/second" },
