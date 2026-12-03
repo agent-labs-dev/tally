@@ -195,6 +195,52 @@ describe("writeTallyFile", () => {
     expect(loaded.entries[1]?.group).toBe("team");
   });
 
+  test("edits an existing file in place, leaving untouched entries and comments as written", async () => {
+    const path = join(temp(), ".tally.yaml");
+    const text = [
+      "# keys for this repository",
+      "keys:",
+      "  - owner: platform  # hand-written order",
+      "    id: first-key",
+      "    service: example-provider",
+      "    locations:\n      - gcp: example/first",
+      "    limit: unknown",
+      "    expires: 2027-01-01",
+      "  - note: second",
+      "    id: second-key",
+      "    service: example-provider",
+      "    owner: platform",
+      "    locations:\n      - gcp: example/second",
+      "    limit: unknown",
+      "    expires: 2027-01-01",
+      "",
+    ].join("\n");
+    writeFileSync(path, text);
+    const loaded = await loadTallyFile(path);
+    expect(loaded.errors).toEqual([]);
+    const second = loaded.entries.find((item) => item.id === "second-key");
+    second?.locations.push({ kind: "pass", ref: "example/second" });
+    await writeTallyFile(path, loaded.config, loaded.entries);
+    const after = await Bun.file(path).text();
+    expect(after.startsWith(text.split("  - note: second")[0] ?? "")).toBe(true);
+    expect(after).toContain("pass: example/second");
+    expect(after).toContain("  # hand-written order");
+    writeFileSync(path, `${after}sources: []\n`);
+    await writeTallyFile(path, loaded.config, [
+      ...loaded.entries,
+      entry({ id: "third-key" }),
+      entry({ id: "fourth-key" }),
+    ]);
+    const added = await loadTallyFile(path);
+    expect(added.errors).toEqual([]);
+    expect(added.entries.map((item) => item.id)).toEqual(["first-key", "second-key", "third-key", "fourth-key"]);
+    expect((await Bun.file(path).text()).startsWith(after)).toBe(true);
+    expect((await loadTallyFile(path)).entries[1]?.locations).toEqual([
+      { kind: "gcp", ref: "example/second" },
+      { kind: "pass", ref: "example/second" },
+    ]);
+  });
+
   test("refuses to write a duplicate id", async () => {
     const path = join(temp(), ".tally.yaml");
     await expect(
