@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+- **`tally locate`, `rotated` and `add` edit `.tally.yaml` in place.** They used to rewrite the whole file, reordering
+  fields and dropping comments in entries they were not asked to change. Now only the changed entry differs, and the
+  rest of the file stays exactly as written, including a file whose `keys:` is still empty (`keys: [] # note`) or
+  written as a flow list.
+
 - **A long environment variable name in `ignore` no longer rejects the whole file.** The credential guard judged a name
   such as `EXAMPLE_LIVE_VAULT_SECRET_SHA256` as one random token and lost every finding. It now reads a
   SCREAMING_SNAKE name word by word, so a value pasted into one word is still rejected.

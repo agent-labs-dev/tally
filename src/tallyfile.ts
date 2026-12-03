@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { Document, isMap, isScalar, isSeq, parseDocument, type YAMLMap } from "yaml";
 import { addSecretPatterns, type Entry, looksSecret, parseEntry, serialise, withheld } from "./schema";
 import type { Source } from "./stores";
 import { stores } from "./stores";
@@ -215,7 +216,82 @@ export async function loadTallyFile(path: string, options: { fallback?: boolean 
   return { config, entries, errors };
 }
 
-/** Validates every entry, then rewrites the whole file: settings first, then `keys:`. */
+/**
+ * Brings the `keys:` list of an existing file in line with `shapes`: an entry that changed is re-rendered in its own
+ * place and a new one is appended, while every other byte, comments and field order included, stays as written.
+ * Settings are not touched, because no command changes them.
+ */
+function editKeys(text: string, shapes: Record<string, unknown>[]): string {
+  const document = parseDocument(text);
+  const list = document.get("keys", true);
+  const render = (value: unknown, column: number): string =>
+    new Document(value)
+      .toString({ lineWidth: 0 })
+      .trimEnd()
+      .split("\n")
+      .join(`\n${" ".repeat(column)}`);
+  // An entry of a flow list stays on its line in flow style, so the list around it keeps its layout and comments.
+  const inline = (value: unknown): string => {
+    const node = new Document(value);
+    if (isMap(node.contents)) node.contents.flow = true;
+    return node.toString({ lineWidth: 0 }).trimEnd();
+  };
+  const block = (indent: number) =>
+    shapes.map((shape) => `\n${" ".repeat(indent)}- ${render(shape, indent + 2)}`).join("");
+  const lineEnd = (offset: number) => {
+    const at = text.indexOf("\n", offset);
+    return at === -1 ? text.length : at;
+  };
+  // No entries yet, as `keys: [] # note`, a bare `keys:` or no `keys:` at all: only the value is replaced, by a block
+  // list under the key's own line, so a comment on that line and everything else in the file stay as written.
+  if (list === undefined) {
+    if (shapes.length === 0) return text;
+    const separator = text === "" || text.endsWith("\n") ? "" : "\n";
+    return `${text}${separator}keys:${block(2)}\n`;
+  }
+  if (!isSeq(list) || list.items.length === 0) {
+    if (isSeq(list) || (isScalar(list) && list.value === null)) {
+      if (shapes.length === 0) return text;
+      const [start, end] = list.range ?? [0, 0];
+      const from = start - (text.slice(0, start).match(/[ \t]*$/)?.[0].length ?? 0);
+      const insert = lineEnd(end);
+      return text.slice(0, from) + text.slice(end, insert) + block(2) + text.slice(insert);
+    }
+    throw new Error("keys is not a list of entries");
+  }
+  const written = new Map<unknown, YAMLMap>();
+  for (const item of list.items) if (isMap(item)) written.set(item.get("id"), item);
+  if (written.size !== list.items.length) throw new Error("keys is not a list of entries");
+  const ids = new Set(shapes.map((shape) => shape.id));
+  if ([...written.keys()].some((id) => !ids.has(id))) throw new Error("an entry cannot be removed or renamed in place");
+
+  const lineStart = (offset: number) => text.lastIndexOf("\n", offset - 1) + 1;
+
+  const edits: { start: number; end: number; text: string }[] = [];
+  const appended: string[] = [];
+  const last = list.items.at(-1) as YAMLMap;
+  const column = (last.range?.[0] ?? 0) - lineStart(last.range?.[0] ?? 0);
+  for (const shape of shapes) {
+    const node = written.get(shape.id);
+    if (!node) {
+      appended.push(list.flow ? `, ${inline(shape)}` : `\n${" ".repeat(column - 2)}- ${render(shape, column)}`);
+    } else if (!Bun.deepEquals(node.toJSON(), shape)) {
+      const [start, end] = node.range ?? [0, 0];
+      edits.push({ start, end, text: list.flow ? inline(shape) : render(shape, start - lineStart(start)) });
+    }
+  }
+  const end = last.range?.[1] ?? text.length;
+  if (appended.length > 0) edits.push({ start: end, end, text: appended.join("") });
+  // A later edit first, so an earlier one never moves it.
+  return edits
+    .sort((x, y) => y.start - x.start)
+    .reduce((out, edit) => out.slice(0, edit.start) + edit.text + out.slice(edit.end), text);
+}
+
+/**
+ * Validates every entry, then writes the file. A file that exists keeps its document and only its `keys:` change;
+ * a new one gets settings first, then `keys:`.
+ */
 export async function writeTallyFile(path: string, config: Config, entries: readonly Entry[]): Promise<void> {
   const problems: string[] = [];
   const seen = new Set<string>();
@@ -228,6 +304,10 @@ export async function writeTallyFile(path: string, config: Config, entries: read
   });
   if (problems.length > 0) throw new Error(problems.join("; "));
 
+  if (existsSync(path)) {
+    await Bun.write(path, editKeys(await Bun.file(path).text(), keys));
+    return;
+  }
   const document: Record<string, unknown> = {
     warnDays: config.warnDays,
     staleDays: config.staleDays,

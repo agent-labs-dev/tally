@@ -195,6 +195,123 @@ describe("writeTallyFile", () => {
     expect(loaded.entries[1]?.group).toBe("team");
   });
 
+  test("edits an existing file in place, leaving untouched entries and comments as written", async () => {
+    const path = join(temp(), ".tally.yaml");
+    const text = [
+      "# keys for this repository",
+      "keys:",
+      "  - owner: platform  # hand-written order",
+      "    id: first-key",
+      "    service: example-provider",
+      "    locations:\n      - gcp: example/first",
+      "    limit: unknown",
+      "    expires: 2027-01-01",
+      "  - note: second",
+      "    id: second-key",
+      "    service: example-provider",
+      "    owner: platform",
+      "    locations:\n      - gcp: example/second",
+      "    limit: unknown",
+      "    expires: 2027-01-01",
+      "",
+    ].join("\n");
+    writeFileSync(path, text);
+    const loaded = await loadTallyFile(path);
+    expect(loaded.errors).toEqual([]);
+    const second = loaded.entries.find((item) => item.id === "second-key");
+    second?.locations.push({ kind: "pass", ref: "example/second" });
+    await writeTallyFile(path, loaded.config, loaded.entries);
+    const after = await Bun.file(path).text();
+    expect(after.startsWith(text.split("  - note: second")[0] ?? "")).toBe(true);
+    expect(after).toContain("pass: example/second");
+    expect(after).toContain("  # hand-written order");
+    writeFileSync(path, `${after}sources: []\n`);
+    await writeTallyFile(path, loaded.config, [
+      ...loaded.entries,
+      entry({ id: "third-key" }),
+      entry({ id: "fourth-key" }),
+    ]);
+    const added = await loadTallyFile(path);
+    expect(added.errors).toEqual([]);
+    expect(added.entries.map((item) => item.id)).toEqual(["first-key", "second-key", "third-key", "fourth-key"]);
+    expect((await Bun.file(path).text()).startsWith(after)).toBe(true);
+    expect((await loadTallyFile(path)).entries[1]?.locations).toEqual([
+      { kind: "gcp", ref: "example/second" },
+      { kind: "pass", ref: "example/second" },
+    ]);
+  });
+
+  test("fills an empty or missing keys list without touching the rest of the file", async () => {
+    const config = (await loadTallyFile(join(temp(), "absent.yaml"))).config;
+    const cases = [
+      [
+        "warnDays:   30 # a month\nkeys: [] # none yet\nsources: [] # later\n",
+        "keys: # none yet\n  - id: payments-api",
+      ],
+      ["# header\nkeys:\n# filled by tally add\nwarnDays: 30\n", "keys:\n  - id: payments-api"],
+      ["warnDays:   30 # a month", "# a month\nkeys:\n  - id: payments-api"],
+    ] as const;
+    for (const [text, expected] of cases) {
+      const path = join(temp(), ".tally.yaml");
+      writeFileSync(path, text);
+      await writeTallyFile(path, config, [entry()]);
+      const after = await Bun.file(path).text();
+      expect(after).toContain(expected);
+      for (const line of text.split("\n").filter((line) => !line.startsWith("keys:"))) expect(after).toContain(line);
+      const loaded = await loadTallyFile(path);
+      expect(loaded.errors).toEqual([]);
+      expect(loaded.entries).toEqual([entry()]);
+    }
+  });
+
+  test("keeps a flow keys list in flow style, with the lines around it", async () => {
+    const path = join(temp(), ".tally.yaml");
+    const text = [
+      "warnDays:   30 # a month",
+      "keys: [{id: first-key, service: example-provider, owner: platform, locations: [{gcp: example/first}], limit: unknown, expires: 2027-01-01}, {id: second-key, service: example-provider, owner: platform, locations: [{gcp: example/second}], limit: unknown, expires: 2027-01-01}] # all keys",
+      "sources: [] # later",
+      "",
+    ].join("\n");
+    writeFileSync(path, text);
+    const loaded = await loadTallyFile(path);
+    expect(loaded.errors).toEqual([]);
+    loaded.entries[1]?.locations.push({ kind: "pass", ref: "example/second" });
+    await writeTallyFile(path, loaded.config, [...loaded.entries, entry({ id: "third-key" })]);
+    const after = await Bun.file(path).text();
+    for (const kept of [
+      "warnDays:   30 # a month",
+      "] # all keys\n",
+      "sources: [] # later",
+      "{id: first-key, service",
+    ]) {
+      expect(after).toContain(kept);
+    }
+    const added = await loadTallyFile(path);
+    expect(added.errors).toEqual([]);
+    expect(added.entries.map((item) => item.id)).toEqual(["first-key", "second-key", "third-key"]);
+    expect(added.entries[1]?.locations).toContainEqual({ kind: "pass", ref: "example/second" });
+  });
+
+  test("refuses to drop or rename an entry of an existing file", async () => {
+    const path = join(temp(), ".tally.yaml");
+    const config = {
+      warnDays: 14,
+      secretPatterns: [],
+      ignore: [],
+      credentialNames: [],
+      ignorePaths: [],
+      sources: [],
+      staleDays: 365,
+      idleDays: 90,
+    };
+    await writeTallyFile(path, config, [entry({ id: "old-key" })]);
+    const before = await Bun.file(path).text();
+    await expect(writeTallyFile(path, config, [entry({ id: "new-key" }), entry({ id: "other-key" })])).rejects.toThrow(
+      "removed or renamed",
+    );
+    expect(await Bun.file(path).text()).toBe(before);
+  });
+
   test("refuses to write a duplicate id", async () => {
     const path = join(temp(), ".tally.yaml");
     await expect(
