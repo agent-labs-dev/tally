@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { Document, isMap, isSeq, parseDocument, type YAMLMap } from "yaml";
 import { addSecretPatterns, type Entry, looksSecret, parseEntry, serialise, withheld } from "./schema";
 import type { Source } from "./stores";
 import { stores } from "./stores";
@@ -215,7 +216,54 @@ export async function loadTallyFile(path: string, options: { fallback?: boolean 
   return { config, entries, errors };
 }
 
-/** Validates every entry, then rewrites the whole file: settings first, then `keys:`. */
+/**
+ * Brings the `keys:` list of an existing file in line with `shapes`: an entry that changed is re-rendered in its own
+ * place and a new one is appended, while every other byte, comments and field order included, stays as written.
+ * Settings are not touched, because no command changes them.
+ */
+function editKeys(text: string, shapes: Record<string, unknown>[]): string {
+  const document = parseDocument(text);
+  const list = document.get("keys", true);
+  if (!isSeq(list) || list.flow || list.items.length === 0) {
+    document.set("keys", document.createNode(shapes));
+    return document.toString({ lineWidth: 0 });
+  }
+  const written = new Map<unknown, YAMLMap>();
+  for (const item of list.items) if (isMap(item)) written.set(item.get("id"), item);
+  if (written.size !== list.items.length) throw new Error("keys is not a list of entries");
+  if (list.items.length > shapes.length) throw new Error("an entry cannot be removed in place");
+
+  const render = (value: unknown, column: number): string =>
+    new Document(value)
+      .toString({ lineWidth: 0 })
+      .trimEnd()
+      .split("\n")
+      .join(`\n${" ".repeat(column)}`);
+  const lineStart = (offset: number) => text.lastIndexOf("\n", offset - 1) + 1;
+
+  const edits: { start: number; end: number; text: string }[] = [];
+  const last = list.items.at(-1) as YAMLMap;
+  const column = (last.range?.[0] ?? 0) - lineStart(last.range?.[0] ?? 0);
+  for (const shape of shapes) {
+    const node = written.get(shape.id);
+    if (!node) {
+      const end = last.range?.[1] ?? text.length;
+      edits.push({ start: end, end, text: `\n${" ".repeat(column - 2)}- ${render(shape, column)}` });
+    } else if (!Bun.deepEquals(node.toJSON(), shape)) {
+      const [start, end] = node.range ?? [0, 0];
+      edits.push({ start, end, text: render(shape, start - lineStart(start)) });
+    }
+  }
+  // A later edit first, so an earlier one never moves it.
+  return edits
+    .sort((x, y) => y.start - x.start)
+    .reduce((out, edit) => out.slice(0, edit.start) + edit.text + out.slice(edit.end), text);
+}
+
+/**
+ * Validates every entry, then writes the file. A file that exists keeps its document and only its `keys:` change;
+ * a new one gets settings first, then `keys:`.
+ */
 export async function writeTallyFile(path: string, config: Config, entries: readonly Entry[]): Promise<void> {
   const problems: string[] = [];
   const seen = new Set<string>();
@@ -228,6 +276,10 @@ export async function writeTallyFile(path: string, config: Config, entries: read
   });
   if (problems.length > 0) throw new Error(problems.join("; "));
 
+  if (existsSync(path)) {
+    await Bun.write(path, editKeys(await Bun.file(path).text(), keys));
+    return;
+  }
   const document: Record<string, unknown> = {
     warnDays: config.warnDays,
     staleDays: config.staleDays,
