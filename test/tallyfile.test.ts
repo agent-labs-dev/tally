@@ -241,6 +241,26 @@ describe("writeTallyFile", () => {
     ]);
   });
 
+  test("refuses to drop or rename an entry of an existing file", async () => {
+    const path = join(temp(), ".tally.yaml");
+    const config = {
+      warnDays: 14,
+      secretPatterns: [],
+      ignore: [],
+      credentialNames: [],
+      ignorePaths: [],
+      sources: [],
+      staleDays: 365,
+      idleDays: 90,
+    };
+    await writeTallyFile(path, config, [entry({ id: "old-key" })]);
+    const before = await Bun.file(path).text();
+    await expect(writeTallyFile(path, config, [entry({ id: "new-key" }), entry({ id: "other-key" })])).rejects.toThrow(
+      "removed or renamed",
+    );
+    expect(await Bun.file(path).text()).toBe(before);
+  });
+
   test("refuses to write a duplicate id", async () => {
     const path = join(temp(), ".tally.yaml");
     await expect(

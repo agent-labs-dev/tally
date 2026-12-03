@@ -224,6 +224,7 @@ export async function loadTallyFile(path: string, options: { fallback?: boolean 
 function editKeys(text: string, shapes: Record<string, unknown>[]): string {
   const document = parseDocument(text);
   const list = document.get("keys", true);
+  // A flow list or an empty one has no per-entry lines to preserve, so it is written fresh.
   if (!isSeq(list) || list.flow || list.items.length === 0) {
     document.set("keys", document.createNode(shapes));
     return document.toString({ lineWidth: 0 });
@@ -231,7 +232,8 @@ function editKeys(text: string, shapes: Record<string, unknown>[]): string {
   const written = new Map<unknown, YAMLMap>();
   for (const item of list.items) if (isMap(item)) written.set(item.get("id"), item);
   if (written.size !== list.items.length) throw new Error("keys is not a list of entries");
-  if (list.items.length > shapes.length) throw new Error("an entry cannot be removed in place");
+  const ids = new Set(shapes.map((shape) => shape.id));
+  if ([...written.keys()].some((id) => !ids.has(id))) throw new Error("an entry cannot be removed or renamed in place");
 
   const render = (value: unknown, column: number): string =>
     new Document(value)
