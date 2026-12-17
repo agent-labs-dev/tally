@@ -268,7 +268,7 @@ at its provider, so tally does not treat it as a rotation or an expiry.
 GitHub never returns a secret value through its API, only names and dates. tally runs `gh api` only as an exact
 listing command, so no extra argument can turn it into a write. Listing secrets needs admin access, which a workflow's
 own `GITHUB_TOKEN` does not have: in CI, use a GitHub App token with the Secrets and Organization secrets read
-permissions, passed as `GH_TOKEN`. A repository secret is named `NAME`, an environment secret `env:ENVIRONMENT/NAME`,
+permissions, passed to the action as `with: { source-token: ... }` (`TALLY_SOURCE_TOKEN` outside it). It reads the listing alone; issues are still written with the workflow token. A repository secret is named `NAME`, an environment secret `env:ENVIRONMENT/NAME`,
 and an organization secret is declared as `github: ORG/NAME`.
 
 A location matches a stored secret when its kind is the source kind and its ref is the name, `SCOPE/NAME`, or the
