@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-17
+
 - **The action takes a `source-token`.** A `github:` source lists Actions secrets, which the workflow token cannot do;
   pass a token with Secrets read as `source-token` and only that listing uses it. A failed GitHub listing now names the
   endpoint and HTTP status instead of only the exit code.
