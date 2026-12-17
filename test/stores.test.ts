@@ -140,6 +140,33 @@ describe("store readers", () => {
     for (const kind of ["gcp", "aws", "azure", "github"]) await observe([{ kind, scope: "scope", filter: "f" }], run);
   });
 
+  test("runCommand names the endpoint and status of a failed gh listing, without quoting stderr", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "tally-gh-"));
+    writeFileSync(join(dir, "gh"), '#!/bin/sh\necho "gh: Not Found (HTTP 403) quoted-detail" >&2\nexit 1\n');
+    chmodSync(join(dir, "gh"), 0o755);
+    const path = process.env.PATH;
+    process.env.PATH = `${dir}:${path}`;
+    try {
+      const argv = [
+        "gh",
+        "api",
+        "--paginate",
+        "--jq",
+        ".secrets[] | [.name, .updated_at] | @tsv",
+        "repos/o/r/actions/secrets?per_page=100",
+      ];
+      const message = await runCommand(argv).then(
+        () => "",
+        (error: Error) => error.message,
+      );
+      expect(message).toContain("on repos/o/r/actions/secrets?per_page=100 (HTTP 403)");
+      expect(message).not.toContain("quoted-detail");
+    } finally {
+      process.env.PATH = path;
+      rmSync(dir, { recursive: true });
+    }
+  });
+
   test("runCommand refuses anything but a listing before running it", async () => {
     for (const argv of [
       ["gcloud", "secrets", "versions", "access", "latest"],

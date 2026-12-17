@@ -7,6 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+- **The action takes a `source-token`.** A `github:` source lists Actions secrets, which the workflow token cannot do;
+  pass a token with Secrets read as `source-token` and only that listing uses it. A failed GitHub listing now names the
+  endpoint and HTTP status instead of only the exit code.
+
 - **`tally locate`, `rotated` and `add` edit `.tally.yaml` in place.** They used to rewrite the whole file, reordering
   fields and dropping comments in entries they were not asked to change. Now only the changed entry differs, and the
   rest of the file stays exactly as written, including a file whose `keys:` is still empty (`keys: [] # note`) or

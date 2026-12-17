@@ -7,6 +7,9 @@ inputs:
   org-assignee:
     description: GitHub handle assigned the issues for keys an organization owns, such as a repository variable
     default: ""
+  source-token:
+    description: Token that lists Actions secrets for a `github:` source, such as a GitHub App token with Secrets read. Defaults to the workflow token, which cannot list them.
+    default: ""
 runs:
   using: composite
   steps:
@@ -17,3 +20,4 @@ runs:
         GH_TOKEN: ${{ github.token }}
         TALLY_CONFIG: ${{ inputs.config }}
         TALLY_ORG_ASSIGNEE: ${{ inputs.org-assignee }}
+        TALLY_SOURCE_TOKEN: ${{ inputs.source-token }}

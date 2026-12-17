@@ -687,9 +687,22 @@ export async function observe(
 export const runCommand: Run = async (argv) => {
   if (!isMetadataCommand(argv)) throw new Error(`refusing to run ${argv[0]}: only secret listings are allowed`);
   // `gh` would follow GH_HOST to another server and send it that host's token, so it only ever talks to github.com.
-  const env = argv[0] === "gh" ? { ...process.env, GH_HOST: "github.com" } : process.env;
-  const proc = Bun.spawn(argv, { stdout: "pipe", stderr: "ignore", env });
-  const [stdout, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
-  if (code !== 0) throw new Error(`${argv.slice(0, 3).join(" ")} failed with exit ${code}; check its login and access`);
+  // Listing secrets needs more than the workflow token can do, so TALLY_SOURCE_TOKEN replaces it for these reads alone.
+  const env =
+    argv[0] === "gh"
+      ? { ...process.env, GH_HOST: "github.com", GH_TOKEN: process.env.TALLY_SOURCE_TOKEN || process.env.GH_TOKEN }
+      : process.env;
+  const proc = Bun.spawn(argv, { stdout: "pipe", stderr: "pipe", env });
+  const [stdout, stderr, code] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  if (code !== 0) {
+    // stderr can quote whatever the command touched, so only the HTTP status gh reports is kept.
+    const status = argv[0] === "gh" ? stderr.match(/\bHTTP (\d{3})\b/)?.[1] : undefined;
+    const where = argv[0] === "gh" ? ` on ${argv.at(-1)}${status ? ` (HTTP ${status})` : ""}` : "";
+    throw new Error(`${argv.slice(0, 3).join(" ")} failed with exit ${code}${where}; check its login and access`);
+  }
   return stdout;
 };
