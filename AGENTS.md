@@ -17,26 +17,12 @@ matter as much as the prose.
   `[Unreleased]` above it. After it merges, `git tag -s vX.Y.Z` on main and push the tag; `release.yml` checks the tag against
   `package.json` and publishes the entry as the notes.
 
-## Layout
-
-- `src/schema.ts`: the entry format, the validator and the credential-shaped text guard
-- `src/tallyfile.ts`: load and write `.tally.yaml`, and find it from a directory
-- `src/scan.ts`: the secrets a repository's workflows and env templates name, by name only
-- `src/stores.ts`: read-only readers: secret stores (gcp, aws, azure, github) through allowed CLI listings, and provider key
-  listings (anthropic, openai, openrouter, cloudflare) through `apiGet`, the only network call a reader can make
-- `src/reconcile.ts`: `Rule` functions and the findings they return
-- `src/issues.ts`: the desired issues, and the `gh` calls that sync them
-- `src/draft.ts`: what `init` adds to an existing file: new locations on the entry naming a secret, new entries otherwise
-- `src/ui.tsx`: `tally ui`, the OpenTUI React view, loaded only when that command runs
-- `src/cli.ts`: argument parsing, output, exit codes
-- `action.yml`: the composite action a repository calls to run `issues sync`
-- `.tally.yaml`: this repository's keys, which are none
-- `skills/tally/SKILL.md`: the workflow handed to an agent
-
 ## Rules
 
 - tally never reads, stores or sends a secret value. Every field is metadata, and the validator rejects text that
   looks like a credential. Never add a flag, prompt or log line that asks for a value.
+- A store reader runs only the listings in `metadataCommands`, and a provider reader only GETs key-listing paths
+  through `apiGet`, so no reader can see a value or write to a provider (`src/stores.ts`, `test/stores.test.ts`).
 - No hard-coded lists of services, groups or location kinds. A new provider, team or secret store is an entry.
 - No particular company, product, repository or provider in code or docs. Examples are neutral, such as
   `example-provider` and `owner/name`.

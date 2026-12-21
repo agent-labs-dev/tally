@@ -1,6 +1,6 @@
 # Contributing
 
-Bug reports and pull requests are welcome. [AGENTS.md](AGENTS.md) has the layout and the rules a change must keep.
+Bug reports and pull requests are welcome. [AGENTS.md](AGENTS.md) has the commands and the rules a change must keep.
 
 ## Before you start
 
